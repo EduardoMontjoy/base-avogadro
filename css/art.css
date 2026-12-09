@@ -1,0 +1,50 @@
+/* Estados y detalles de las instalaciones */
+.window { fill: #454950; stroke: #40352f; }
+.is-restored .window, .scene.is-success .window { fill: #f2b544; }
+.map-building.is-available .building { stroke: #f2b544; stroke-width: 3px; }
+.flag { opacity: 0; }
+.is-restored .flag { opacity: 1; }
+.is-restored .beacon { fill: #f2b544; }
+.beacon { animation: beacon 4s steps(1) infinite; }
+.stars { animation: twinkle 4s ease-in-out infinite; }
+.restore-seq .window { animation: light-on .4s both; }
+.restore-seq .flag { animation: flag-rise 1s both; }
+.restore-seq .beacon { animation: light-on .5s .6s both; }
+/* Reacciones de cada módulo */
+.molecules-fly, .bubbles, .ingot, .spark { opacity: 0; }
+.scene.is-success .molecules-fly { animation: fly-in 1s ease-out both; }
+.scene.is-success .gauge { transform-origin: 91px 65px; animation: gauge-up .9s ease-out both; }
+.scene.is-success .gear { animation: spin 1s linear; transform-box: fill-box; transform-origin: center; }
+.scene.is-success .bubbles { animation: bubbles 1s ease-out both; }
+.scene.is-success .fan { animation: spin 1s linear; transform-box: fill-box; transform-origin: center; }
+.scene.is-success .water { animation: fill-water 1s ease-out both; transform-origin: center bottom; transform-box: fill-box; }
+.scene.is-success .furnace { fill: #f2b544; }
+.scene.is-success .ingot { animation: ingot .9s ease-in both; }
+.scene.is-success .spark { animation: spark .8s .3s both; }
+.scene.is-error { animation: shake .45s linear; }
+.scene.is-error .beacon { fill: #d2452f; animation: error-beacon .5s steps(1) 2; }
+.ada-talking { animation: talk .7s ease-in-out 2; }
+.ada-celebrate { animation: celebrate .6s ease-out; }
+.panorama-rover { animation: rover-cross 8s linear both; }
+.panorama-rover .wheel { animation: wheel 1s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes beacon { 0%, 90% { opacity: 1; } 95% { opacity: .4; } }
+@keyframes twinkle { 50% { opacity: .5; } }
+@keyframes light-on { from { fill: #454950; } to { fill: #f2b544; } }
+@keyframes flag-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fly-in { 0% { opacity: 1; transform: translate(-30px,-15px); } 90% { opacity: 1; } 100% { opacity: 0; transform: translate(90px,0); } }
+@keyframes gauge-up { from { transform: rotate(-60deg); } to { transform: rotate(20deg); } }
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes bubbles { 0% { opacity: 1; } 100% { opacity: 0; transform: translateY(-25px); } }
+@keyframes fill-water { from { transform: scaleY(.1); } to { transform: scaleY(4); } }
+@keyframes ingot { 0% { opacity: 1; transform: translateY(-25px); } 75%, 100% { opacity: 1; transform: translateY(20px); } }
+@keyframes spark { 0%, 100% { opacity: 0; } 30% { opacity: 1; transform: translate(5px,-8px); } }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25%,75% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
+@keyframes error-beacon { 0%,50% { opacity: 1; } 51%,100% { opacity: .2; } }
+@keyframes talk { 50% { transform: translateY(-2px); } }
+@keyframes celebrate { 50% { transform: translateY(-5px); } }
+@keyframes rover-cross { from { translate: -50px 0; } to { translate: 180px 0; } }
+@keyframes wheel { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .scene, .scene *, .ada, .base-map-art *, .panorama *, .restore-seq * { animation: none !important; transition: none !important; }
+}
+

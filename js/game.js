@@ -4,14 +4,24 @@
     stages = G.stages,
     app = document.getElementById("app"),
     modal = document.getElementById("modal-root"),
-    key = "base-avogadro-v1",
+    key = "base-avogadro-v2",
     state,
     screen = "home",
     current = {},
     focusReturn;
+  // Acceso tolerante al contrato de arte.
+  var Art = {};
+  ["scene", "ada", "baseMap", "panorama", "molecule", "restore", "icon"].forEach(function (name) {
+    Art[name] = function () {
+      return window.Art && typeof window.Art[name] === "function"
+        ? window.Art[name].apply(window.Art, arguments) : "";
+    };
+  });
   function fresh() {
     return {
       module: 0,
+      oxygen: 60,
+      streak: 0,
       challenge: 0,
       results: {},
       orders: {},
@@ -90,41 +100,9 @@
     return state.orders[id].slice();
   }
   function map() {
-    return (
-      '<svg class="base-map" viewBox="0 0 680 190" role="img" aria-label="Esquema de los cinco módulos de la base"><path d="M90 84H590" class="map-line"/>' +
-      stages
-        .map(function (m, i) {
-          var x = 34 + i * 130,
-            done = completed(m);
-          return (
-            '<g class="' +
-            (done ? "restored" : "") +
-            '"><rect x="' +
-            x +
-            '" y="48" width="112" height="72" rx="4"/><path d="M' +
-            (x + 12) +
-            " 70h88M" +
-            (x + 12) +
-            ' 96h88"/><circle cx="' +
-            (x + 16) +
-            '" cy="59" r="3"/><text x="' +
-            (x + 56) +
-            '" y="86" text-anchor="middle">0' +
-            (i + 1) +
-            '</text><text x="' +
-            (x + 56) +
-            '" y="146" text-anchor="middle">' +
-            m.system +
-            '</text><text x="' +
-            (x + 56) +
-            '" y="164" text-anchor="middle" class="map-status">' +
-            (done ? "Restaurado" : "Fuera de servicio") +
-            "</text></g>"
-          );
-        })
-        .join("") +
-      "</svg>"
-    );
+    return Art.baseMap(stages.map(function (m, i) {
+      return completed(m) ? 'restored' : (i === 0 || completed(stages[i - 1])) ? 'available' : 'off';
+    }));
   }
   var lastView = null;
   function shell(label, title, body) {
@@ -146,7 +124,16 @@
       "</h1>" +
       body +
       "</div>";
+    app.querySelectorAll('.example').forEach(function (example) {
+      var steps = example.querySelectorAll('li');
+      steps.forEach(function (step) { step.hidden = true; });
+      var controls = document.createElement('div');
+      controls.className = 'actions';
+      controls.innerHTML = '<button data-action="example-step">Siguiente paso</button><button data-action="example-all">Ver todo</button>';
+      example.appendChild(controls);
+    });
     lastView = view;
+    animateArt();
     if (same) {
       window.scrollTo(0, y);
       var target = sel && app.querySelector(sel);
@@ -204,10 +191,14 @@
         rich(G.duration) +
         '</span></div></div><section class="map-section"><div class="section-heading"><div><span class="eyebrow">Estado de la base</span><h2>Los sistemas de la misión</h2></div><span class="meta">' +
         stages.filter(completed).length +
-        ' / 5 restaurados</span></div><div class="map-scroll">' +
-        map() +
-        "</div></section>",
+        ' / 5 restaurados</span></div></section>',
     );
+    app
+      .querySelector(".page")
+      .insertAdjacentHTML(
+        "afterbegin",
+        '<div class="hero-scene">' + Art.panorama(stages.filter(completed).length, { night: stages.every(completed) }) + "</div>",
+      );
   }
   function instructions() {
     screen = "instructions";
@@ -228,7 +219,7 @@
             return "<li>" + rich(x) + "</li>";
           })
           .join("") +
-        "</ol><h2>Actividades</h2><dl>" +
+        "</ol><p>El oxígeno refleja tus intentos y no termina la partida. El sonido se controla desde la cabecera.</p><h2>Actividades</h2><dl>" +
         Object.keys(G.activityTypes)
           .map(function (k) {
             return (
@@ -323,9 +314,9 @@
   function briefingContent(m) {
     var b = m.briefing;
     return (
-      '<p class="lead">' +
+      '<div class="ada-dialog">' + Art.ada('talking') + '<p class="lead">' +
       rich(b.intro) +
-      "</p><h3>Conceptos clave</h3><ul>" +
+      "</p></div><h3>Conceptos clave</h3><ul>" +
       b.concepts
         .map(function (x) {
           return "<li>" + rich(x) + "</li>";
@@ -350,7 +341,7 @@
     shell(
       "Preparación · " + m.system,
       m.name,
-      '<div class="prose">' +
+      '<div class="briefing-scene">' + Art.scene(m.id, '') + '</div><div class="prose">' +
         briefingContent(m) +
         '<div class="actions">' +
         button("Empezar desafíos", "start", 'class="primary"') +
@@ -435,6 +426,130 @@
       keys: Array.from(new Set(Object.keys(left).concat(Object.keys(right)))),
     };
   }
+
+  // ── Balanza de dos platos (balanceo) ──────────────────────────────
+  function panContent(c, side) {
+    var start = side === "left" ? 0 : c.reactants.length,
+      list = side === "left" ? c.reactants : c.products,
+      items = [];
+    list.forEach(function (f, k) {
+      var i = start + k,
+        prev = current.prevCoeff ? current.prevCoeff[i] : current.coeff[i];
+      for (var n = 0; n < current.coeff[i]; n++) items.push({ f: f, pop: n >= prev });
+    });
+    var cols = items.length > 16 ? 6 : items.length > 12 ? 5 : 4,
+      cw = 224 / cols,
+      ch = cw * 0.72;
+    return items
+      .map(function (it, idx) {
+        var col = idx % cols,
+          row = Math.floor(idx / cols),
+          x = -112 + col * cw + 1,
+          y = 68 - ch - row * ch;
+        return Art.molecule(it.f)
+          .replace('height="28"', 'x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (cw - 2).toFixed(1) + '" height="' + ch.toFixed(1) + '"')
+          .replace('class="molecule"', 'class="molecule' + (it.pop ? " pop" : "") + '"');
+      })
+      .join("");
+  }
+  function balanceArt(c, count) {
+    var angle = scaleAngle(count),
+      from = current.prevAngle == null ? angle : current.prevAngle,
+      L = 230,
+      equal = count.keys.every(function (k) {
+        return (count.left[k] || 0) === (count.right[k] || 0);
+      }),
+      tl = Object.values(count.left).reduce(function (a, b) { return a + b; }, 0),
+      tr = Object.values(count.right).reduce(function (a, b) { return a + b; }, 0);
+    function pan(side, a) {
+      var dy = (side === "left" ? -1 : 1) * L * Math.sin((a * Math.PI) / 180),
+        x = side === "left" ? 320 - L : 320 + L;
+      return (
+        '<g class="pan pan-' + side + '" data-x="' + x + '" style="transform:translate(' + x + "px," + (78 + dy) + 'px)">' +
+        '<path class="pan-strings" d="M0 0L-104 70M0 0L104 70" />' +
+        panContent(c, side) +
+        '<path class="pan-bowl" d="M-112 70h224q-8 26-56 26h-112q-48 0-56-26z" />' +
+        '<circle class="pan-hook" r="5" /></g>'
+      );
+    }
+    return (
+      '<figure class="balance-stage" aria-hidden="true"><svg class="balance-scale' + (equal ? " is-level" : "") +
+      '" viewBox="-50 -30 740 360" data-to="' + angle + '">' +
+      '<path class="scale-base" d="M250 292h140l-24-22h-92z" /><rect class="scale-post" x="313" y="78" width="14" height="194" rx="4" />' +
+      '<g class="scale-beam" style="transform:rotate(' + from + 'deg)"><rect x="' + (320 - L - 8) + '" y="72" width="' + (2 * L + 16) + '" height="12" rx="6" />' +
+      '<circle cx="' + (320 - L) + '" cy="78" r="7" /><circle cx="' + (320 + L) + '" cy="78" r="7" /></g>' +
+      '<circle class="scale-pivot" cx="320" cy="78" r="13" />' +
+      '<path class="scale-pointer" d="M320 64l-7-24h14z" />' +
+      pan("left", from) + pan("right", from) +
+      '<text class="scale-label" x="' + (320 - L) + '" y="318" text-anchor="middle">Reactivos · ' + tl + ' átomos</text>' +
+      '<text class="scale-label" x="' + (320 + L) + '" y="318" text-anchor="middle">Productos · ' + tr + ' átomos</text>' +
+      "</svg><figcaption>" + (equal ? "En equilibrio: todos los elementos están igualados" : "Desequilibrio: revisa la tabla de conteo") +
+      "</figcaption></figure>"
+    );
+  }
+  // Anima la balanza y la aguja desde su estado anterior al nuevo.
+  function animateArt() {
+    var sc = app.querySelector(".balance-scale");
+    if (sc) {
+      var to = Number(sc.dataset.to),
+        L = 230;
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          sc.querySelector(".scale-beam").style.transform = "rotate(" + to + "deg)";
+          sc.querySelectorAll(".pan").forEach(function (g) {
+            var left = g.classList.contains("pan-left"),
+              dy = (left ? -1 : 1) * L * Math.sin((to * Math.PI) / 180);
+            g.style.transform = "translate(" + g.dataset.x + "px," + (78 + dy) + "px)";
+          });
+        });
+      });
+      current.prevAngle = to;
+      current.prevCoeff = current.coeff.slice();
+    }
+    var needle = app.querySelector(".gauge-needle");
+    if (needle) {
+      var target = Number(needle.dataset.to);
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          needle.style.transform = "rotate(" + target + "deg)";
+        });
+      });
+      current.prevGauge = target;
+    }
+  }
+  // ── Indicador de aguja (ejercicios numéricos) ─────────────────────
+  function gaugeArt(c) {
+    var to = current.gauge == null ? -90 : current.gauge,
+      from = current.prevGauge == null ? -90 : current.prevGauge,
+      state = current.gauge == null ? "" : current.gauge === 0 ? " is-ok" : " is-off";
+    function pt(a, r) {
+      var t = ((a - 90) * Math.PI) / 180;
+      return [(100 + r * Math.cos(t)).toFixed(1), (104 + r * Math.sin(t)).toFixed(1)];
+    }
+    function arc(a1, a2, r) {
+      var p1 = pt(a1, r), p2 = pt(a2, r);
+      return "M" + p1[0] + " " + p1[1] + " A" + r + " " + r + " 0 0 1 " + p2[0] + " " + p2[1];
+    }
+    var ticks = "";
+    for (var a = -90; a <= 90; a += 15) {
+      var i1 = pt(a, 70), i2 = pt(a, a % 45 ? 76 : 80);
+      ticks += '<line x1="' + i1[0] + '" y1="' + i1[1] + '" x2="' + i2[0] + '" y2="' + i2[1] + '" />';
+    }
+    return (
+      '<figure class="num-gauge' + state + '" aria-hidden="true"><svg viewBox="0 0 200 124">' +
+      '<path class="g-low" d="' + arc(-90, -10, 88) + '" /><path class="g-ok" d="' + arc(-10, 10, 88) + '" /><path class="g-high" d="' + arc(10, 90, 88) + '" />' +
+      '<g class="g-ticks">' + ticks + "</g>" +
+      '<text x="14" y="122">menor</text><text x="100" y="10" text-anchor="middle">objetivo</text><text x="186" y="122" text-anchor="end">mayor</text>' +
+      '<g class="gauge-needle" data-to="' + to + '" style="transform:rotate(' + from + 'deg)"><path d="M100 104L96 99 100 30 104 99z" /></g>' +
+      '<circle class="g-hub" cx="100" cy="104" r="7" /></svg></figure>'
+    );
+  }
+  // Balance de los totales de atomos.
+  function scaleAngle(count) {
+    var l = Object.values(count.left).reduce(function(a,b){return a+b;},0);
+    var r = Object.values(count.right).reduce(function(a,b){return a+b;},0);
+    return Math.max(-12, Math.min(12, (r-l)/Math.max(l,r,1)*24));
+  }
   function activity(c) {
     if (c.type === "mcq")
       return (
@@ -443,7 +558,7 @@
           .map(function (i) {
             return (
               '<button class="option ' +
-              (current.selected === i ? "selected" : "") +
+              (current.selected === i ? 'selected ' : '') + (current.checkedOption === i ? (current.reaction === 'success' ? 'flip right' : 'flip wrong') : '') +
               '" data-action="option" data-index="' +
               i +
               '" ' +
@@ -464,7 +579,7 @@
       );
     if (c.type === "numeric")
       return (
-        '<label for="answer">Tu respuesta</label><div class="input-row"><input id="answer" inputmode="decimal" autocomplete="off" value="' +
+        gaugeArt(c) + '<label for="answer">Tu respuesta</label><div class="input-row"><input id="answer" inputmode="decimal" autocomplete="off" value="' +
         (current.value || "") +
         '" ' +
         (current.resolved ? "disabled" : "") +
@@ -528,7 +643,7 @@
         current.order
           .map(function (id, i) {
             return (
-              '<div class="order-row ' +
+              '<div style="--row-delay:' + (i * 100) + 'ms" class="order-row ' +
               (current.marks.length
                 ? current.marks[i]
                   ? "right"
@@ -561,7 +676,7 @@
     var all = c.reactants.concat(c.products),
       count = counts(c);
     return (
-      '<div class="equation">' +
+      balanceArt(c, count) + '<div class="equation">' +
       all
         .map(function (f, i) {
           return (
@@ -663,7 +778,7 @@
         " de " +
         m.challenges.length,
       '<span class="challenge-title">' + rich(c.prompt) + "</span>",
-      '<div class="challenge-meta"><span>' +
+      '<div class="hud"><span>Ox\u00edgeno <strong>' + (state.oxygen == null ? 60 : state.oxygen) + '%</strong></span><progress max="100" value="' + (state.oxygen == null ? 60 : state.oxygen) + '"></progress><span>' + Art.icon('streak') + ' Racha: ' + (state.streak || 0) + '</span><span>Progreso:</span><span class="segments">' + m.challenges.map(function (_, i) { return '<i class="' + (i < state.challenge || (i === state.challenge && current.resolved) ? 'filled' : '') + '"></i>'; }).join('') + '</span><span>Puntaje: <strong class="hud-score">' + fmt(total()) + '</strong></span>' + (current.resolved && current.points ? '<span class="score-gain">+' + current.points + '</span>' : '') + '</div><div class="scene-strip">' + Art.scene(m.id, current.reaction || '') + Art.ada(current.hint ? 'talking' : current.reaction === 'success' ? 'celebrate' : current.reaction === 'error' ? 'thinking' : 'neutral') + (current.hint ? '<div class="scene-hint">' + rich(c.hint) + '</div>' : '') + '</div><div class="challenge-meta"><span>' +
         G.activityTypes[c.type] +
         "</span><span>" +
         LEVEL[c.difficulty] +
@@ -707,7 +822,40 @@
         "</div></div>",
     );
     if (c.type === "numeric" && c.sci) preview();
+    drawLinks();
+    if (current.resolved && current.points && !current.scoreAnimated) {
+      current.scoreAnimated = true;
+      countUp(app.querySelector('.hud-score'), total() - current.points, total());
+    }
   }
+  function countUp(el, from, to) {
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var start = performance.now();
+    function frame(now) { if (!el.isConnected) return; var t = Math.min(1, (now-start)/700); el.textContent = fmt(Math.round(from+(to-from)*t)); if (t < 1) requestAnimationFrame(frame); }
+    requestAnimationFrame(frame);
+  }
+  // Conectores entre los elementos asociados.
+  function drawLinks() {
+    var grid = app.querySelector('.match-grid');
+    if (!grid || !current.pairs) return;
+    var previous = grid.querySelector('.match-lines'); if (previous) previous.remove();
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'match-lines'); svg.setAttribute('aria-hidden', 'true');
+    var box = grid.getBoundingClientRect();
+    Object.keys(current.pairs).forEach(function (i) {
+      var a = grid.querySelector('[data-action="left"][data-index="' + i + '"]');
+      var b = grid.querySelector('[data-action="right"][data-index="' + current.pairs[i] + '"]');
+      if (!a || !b) return;
+      var x = a.getBoundingClientRect(), y = b.getBoundingClientRect();
+      var x1 = x.right-box.left, x2 = y.left-box.left, y1 = x.top+x.height/2-box.top, y2 = y.top+y.height/2-box.top;
+      var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M'+x1+' '+y1+' C'+((x1+x2)/2)+' '+y1+' '+((x1+x2)/2)+' '+y2+' '+x2+' '+y2);
+      if (current.marks.includes(Number(i))) path.setAttribute('class', 'wrong-line');
+      svg.appendChild(path);
+    });
+    grid.appendChild(svg);
+  }
+  window.addEventListener('resize', drawLinks);
   function preview() {
     var el = document.getElementById("answer"),
       p = document.getElementById("preview");
@@ -724,6 +872,7 @@
         current.feedback = "Selecciona una opción para comprobar.";
         return challenge();
       }
+      current.checkedOption = current.selected;
       var opt = c.options[current.selected];
       ok = !!opt.correct;
       if (!ok) {
@@ -740,7 +889,10 @@
         current.feedback = "Escribe un número válido para comprobar.";
         return challenge();
       }
+      var rel = (n - c.answer) / (Math.abs(c.answer) || 1);
+      current.gauge = (rel < 0 ? -1 : 1) * (16 + 70 * Math.min(1, Math.abs(rel)));
       ok = Math.abs(n - c.answer) <= c.tolerance * Math.abs(c.answer);
+      if (ok) current.gauge = 0;
       if (!ok) {
         var trap = (c.traps || []).find(function (t) {
           return (
@@ -810,6 +962,11 @@
           ".";
     }
     current.attempts++;
+    state.oxygen = Math.max(10, Math.min(100, (state.oxygen == null ? 60 : state.oxygen) + (ok ? (current.attempts === 1 ? 4 : 2) : -3)));
+    state.streak = ok && current.attempts === 1 ? (state.streak || 0) + 1 : 0;
+    current.reaction = ok ? 'success' : 'error';
+    sound(ok ? 'success' : 'error');
+    save();
     if (ok || current.attempts >= G.scoring.maxAttempts[c.type]) {
       current.resolved = true;
       current.correct = ok;
@@ -844,6 +1001,7 @@
   }
   function moduleEnd() {
     screen = "moduleEnd";
+    sound("restore");
     var m = stages[state.module],
       correct = m.challenges.filter(function (c) {
         return state.results[c.id].correct;
@@ -851,7 +1009,7 @@
     shell(
       "Sistema restaurado",
       m.system,
-      '<p class="lead">El módulo está completo y vuelve a estar en servicio.</p><div class="stat-row"><div><strong>' +
+      '<div class="restore-overlay"><div class="restore-card">' + Art.restore(state.module) + '<h2>Sistema restaurado</h2><p class="restore-score"><strong>' + fmt(moduleScore(m)) + '</strong> puntos del m\u00f3dulo</p>' + button('Continuar', 'advance', 'class="primary"') + '</div></div><p class="lead">El módulo está completo y vuelve a estar en servicio.</p><div class="stat-row"><div><strong>' +
         fmt(moduleScore(m)) +
         "</strong><span>puntos del módulo</span></div><div><strong>" +
         correct +
@@ -870,6 +1028,9 @@
         button("Ver mapa", "map") +
         "</div>",
     );
+    var overlay = app.querySelector('.restore-overlay');
+    countUp(overlay && overlay.querySelector('strong'), 0, moduleScore(m));
+    if (overlay) setTimeout(function(){ overlay.remove(); }, 2800);
   }
   function final() {
     screen = "final";
@@ -897,7 +1058,7 @@
     shell(
       "Misión completada",
       rank.title,
-      '<p class="lead">' +
+      Art.panorama(5, { night: true }) + '<p class="lead">' +
         rich(rank.text) +
         '</p><div class="stat-row"><div><strong>' +
         fmt(score) +
@@ -926,9 +1087,38 @@
         '</div><div id="reset-confirm"></div>',
     );
   }
+  // Sonido sintetizado tras una interacción.
+  var audio, soundEnabled = false;
+  try { soundEnabled = localStorage.getItem('base-avogadro-sound') === 'on'; } catch (_) {}
+  function sound(kind) {
+    if (!soundEnabled) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      (kind === 'restore' ? [330, 440, 550, 660] : kind === 'success' ? [440, 660] : kind === 'error' ? [180] : [320]).forEach(function (frequency, i) {
+        var oscillator = audio.createOscillator(), gain = audio.createGain(), start = audio.currentTime + i * 0.1;
+        oscillator.frequency.value = frequency; gain.gain.setValueAtTime(0.035, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+        oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(start); oscillator.stop(start + 0.12);
+      });
+    } catch (_) {}
+  }
+  var soundButton = document.createElement('button');
+  soundButton.className = 'text-button';
+  function soundLabel() { soundButton.innerHTML = Art.icon(soundEnabled ? 'sound-on' : 'sound-off') + '<span class="sound-text">' + (soundEnabled ? ' Sonido: activado' : ' Sonido: apagado') + '</span>'; soundButton.setAttribute('aria-pressed', soundEnabled); }
+  soundLabel();
+  soundButton.addEventListener('click', function () { soundEnabled = !soundEnabled; try { localStorage.setItem('base-avogadro-sound', soundEnabled ? 'on' : 'off'); } catch (_) {} soundLabel(); sound('click'); });
+  document.querySelector('.site-head').appendChild(soundButton);
   document.addEventListener("click", function (e) {
+    var building = e.target.closest('[data-building]');
+    if (building && screen === 'map') {
+      var target = app.querySelector('[data-action="select"][data-index="' + building.getAttribute('data-building') + '"]');
+      if (target) target.click();
+      return;
+    }
     var el = e.target.closest("button");
     if (!el) return;
+    sound('click');
     var go = el.dataset.go,
       a = el.dataset.action,
       i = Number(el.dataset.index);
@@ -937,6 +1127,11 @@
     if (go === "foundations") return foundations();
     if (el.dataset.dialog === "masses") return masses();
     if (!a) return;
+    if (a === 'example-step' || a === 'example-all') {
+      var hiddenSteps = Array.from(el.closest('.example').querySelectorAll('li[hidden]'));
+      hiddenSteps.slice(0, a === 'example-all' ? hiddenSteps.length : 1).forEach(function (step) { step.hidden = false; });
+      return;
+    }
     if (a === "close") return closeDialog();
     if (a === "home") return home();
     if (a === "map") return selector();
@@ -1014,15 +1209,22 @@
       return challenge();
     }
     if (a === "up" || a === "down") {
+      var oldRows = Array.from(app.querySelectorAll(".order-row")).map(function(row){return row.getBoundingClientRect().top;});
       var j = i + (a === "up" ? -1 : 1),
         v = current.order[i];
       current.order[i] = current.order[j];
       current.order[j] = v;
       current.marks = [];
-      return challenge();
+      challenge();
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) app.querySelectorAll('.order-row').forEach(function(row, index){ var source = index === i ? j : index === j ? i : index; row.animate([{transform:'translateY('+(oldRows[source]-row.getBoundingClientRect().top)+'px)'},{transform:'translateY(0)'}],{duration:300,easing:'cubic-bezier(.22,1,.36,1)'}); });
+      return;
     }
     if (a === "plus" || a === "minus") {
+      var before = counts(stages[state.module].challenges[state.challenge]);
+      var equalBefore = before.keys.every(function(k){return (before.left[k]||0)===(before.right[k]||0);});
       current.coeff[i] += a === "plus" ? 1 : -1;
+      var after = counts(stages[state.module].challenges[state.challenge]);
+      if (!equalBefore && after.keys.every(function(k){return (after.left[k]||0)===(after.right[k]||0);})) sound('click');
       current.feedback = "";
       return challenge();
     }
