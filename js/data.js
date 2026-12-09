@@ -16,8 +16,6 @@ window.GAME = {
   audience: "Estudiantes universitarios de Química General",
   duration: "12 a 15 minutos",
 
-  // Completar antes de entregar
-  team: ["Integrante 1", "Integrante 2", "Integrante 3", "Integrante 4"],
   course: "Química General",
 
   story:

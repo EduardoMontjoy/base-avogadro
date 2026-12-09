@@ -262,8 +262,6 @@
         rich(G.duration) +
         "</dd><dt>Curso</dt><dd>" +
         rich(G.course) +
-        "</dd><dt>Integrantes</dt><dd>" +
-        G.team.join(", ") +
         "</dd><dt>Objetivo</dt><dd>Aprender a resolver problemas de estequiometría, desde el mol hasta el rendimiento porcentual, aplicando cada concepto en un escenario de supervivencia.</dd></dl><h2>Fundamentación</h2>" +
         G.foundation
           .map(function (x) {
